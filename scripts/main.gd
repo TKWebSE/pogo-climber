@@ -9,10 +9,10 @@ const GRAVITY: float = 1350.0
 const NORMAL_BOUNCE_SPEED: float = 520.0
 const MAX_BOUNCE_SPEED: float = 1050.0
 const FALL_TO_BOUNCE: float = 0.72
-const AIR_ACCEL: float = 560.0
-const MAX_HORIZONTAL_SPEED: float = 300.0
+const AIR_ACCEL: float = 620.0
+const MAX_HORIZONTAL_SPEED: float = 320.0
 const HIGH_SPEED_THRESHOLD: float = 650.0
-const HIGH_SPEED_CONTROL_FACTOR: float = 0.35
+const HIGH_SPEED_CONTROL_FACTOR: float = 0.45
 const HORIZONTAL_DAMPING: float = 0.992
 
 var player_pos: Vector2 = Vector2(180, FLOOR_Y - PLAYER_RADIUS - POGO_LENGTH)
@@ -24,39 +24,42 @@ var camera_y: float = 0.0
 var input_axis: float = 0.0
 
 func _ready() -> void:
-    # Easier vertical test course.
-    # Wide platforms and short horizontal transfers let us evaluate the pogo controls
-    # before tuning the game toward a punishing final difficulty.
+    # Very easy prototype course. The purpose is to test pogo feel, not player skill.
+    # Platforms are wide, overlap horizontally, and rise in small steps.
     platforms = [
-        # Room 1: very forgiving introduction. Full-width safe floor at the bottom.
         Rect2(0, FLOOR_Y, SCREEN_WIDTH, 40),
-        Rect2(360, 410, 430, 24),
-        Rect2(120, 320, 430, 24),
-        Rect2(390, 230, 430, 24),
-        Rect2(150, 140, 430, 24),
-        Rect2(420, 50, 430, 24),
 
-        # Room 2: still generous, with slightly more side-to-side movement.
-        Rect2(260, -40, 430, 24),
-        Rect2(80, -130, 400, 24),
-        Rect2(420, -220, 410, 24),
-        Rect2(180, -310, 400, 24),
-        Rect2(500, -400, 390, 24),
-        Rect2(260, -490, 400, 24),
+        # Room 1: almost staircase-like.
+        Rect2(120, 420, 700, 24),
+        Rect2(40, 340, 700, 24),
+        Rect2(180, 260, 700, 24),
+        Rect2(60, 180, 700, 24),
+        Rect2(180, 100, 700, 24),
+        Rect2(80, 20, 700, 24),
 
-        # Room 3: introduce narrower landings without becoming precision-heavy.
-        Rect2(80, -580, 360, 24),
-        Rect2(420, -670, 360, 24),
-        Rect2(170, -760, 350, 24),
-        Rect2(500, -850, 340, 24),
-        Rect2(260, -940, 350, 24),
+        # Room 2: gentle left/right rhythm, still very wide.
+        Rect2(160, -60, 700, 24),
+        Rect2(40, -140, 700, 24),
+        Rect2(180, -220, 700, 24),
+        Rect2(60, -300, 700, 24),
+        Rect2(180, -380, 700, 24),
+        Rect2(80, -460, 700, 24),
+        Rect2(160, -540, 700, 24),
 
-        # Rat-guard tutorial: only one overhang for now.
-        Rect2(0, -1030, 600, 24),
-        Rect2(620, -1120, 300, 24),
-        Rect2(360, -1210, 330, 24),
-        Rect2(120, -1300, 340, 24),
-        Rect2(390, -1390, 380, 24),
+        # Room 3: still forgiving; slightly smaller platforms introduce aiming.
+        Rect2(80, -620, 620, 24),
+        Rect2(220, -700, 620, 24),
+        Rect2(80, -780, 620, 24),
+        Rect2(220, -860, 620, 24),
+        Rect2(80, -940, 620, 24),
+
+        # One rat-guard lesson near the top, with generous recovery platforms.
+        Rect2(0, -1020, 520, 24),
+        Rect2(540, -1100, 380, 24),
+        Rect2(300, -1180, 600, 24),
+        Rect2(80, -1260, 650, 24),
+        Rect2(220, -1340, 650, 24),
+        Rect2(100, -1420, 760, 24),
     ]
     previous_bottom = _bottom()
     queue_redraw()
@@ -118,7 +121,7 @@ func _resolve_world_bounds() -> void:
         camera_y = 0.0
 
 func _update_camera() -> void:
-    # Jump King-style room camera: completely fixed inside each 540 px-high room.
+    # Jump King-style fixed rooms. No smooth camera motion.
     var room_index: int = floori(player_pos.y / SCREEN_HEIGHT)
     camera_y = minf(0.0, float(room_index) * SCREEN_HEIGHT)
 
@@ -134,7 +137,7 @@ func _draw() -> void:
         if screen_rect.end.y >= -40.0 and screen_rect.position.y <= SCREEN_HEIGHT + 40.0:
             draw_rect(screen_rect, Color(0.72, 0.74, 0.78), true)
 
-    var goal_pos: Vector2 = _world_to_screen(Vector2(500, -1435))
+    var goal_pos: Vector2 = _world_to_screen(Vector2(450, -1460))
     draw_string(ThemeDB.fallback_font, goal_pos, "GOAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.9, 0.45))
 
     var player_screen: Vector2 = _world_to_screen(player_pos)
@@ -155,6 +158,6 @@ func _draw() -> void:
         var x2: float = -x1
         draw_line(Vector2(player_screen.x + x1, y1), Vector2(player_screen.x + x2, y2), Color(0.85, 0.85, 0.9), 2)
 
-    draw_string(ThemeDB.fallback_font, Vector2(18, 28), "POGO CLIMBER PROTOTYPE v0.4", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-    draw_string(ThemeDB.fallback_font, Vector2(18, 52), "LEFT / RIGHT only  |  fixed room camera  |  easier test course", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
+    draw_string(ThemeDB.fallback_font, Vector2(18, 28), "POGO CLIMBER PROTOTYPE v0.5", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+    draw_string(ThemeDB.fallback_font, Vector2(18, 52), "LEFT / RIGHT only  |  fixed room camera  |  VERY EASY test course", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
     draw_string(ThemeDB.fallback_font, Vector2(18, 76), "Height: %d   Best: %d" % [int(FLOOR_Y - player_pos.y), int(best_height)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))

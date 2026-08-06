@@ -14,6 +14,7 @@ const MAX_HORIZONTAL_SPEED: float = 320.0
 const HIGH_SPEED_THRESHOLD: float = 650.0
 const HIGH_SPEED_CONTROL_FACTOR: float = 0.45
 const HORIZONTAL_DAMPING: float = 0.992
+const ROOM_SWITCH_MARGIN: float = 20.0
 
 var player_pos: Vector2 = Vector2(180, FLOOR_Y - PLAYER_RADIUS - POGO_LENGTH)
 var velocity: Vector2 = Vector2(0, -NORMAL_BOUNCE_SPEED)
@@ -21,23 +22,19 @@ var platforms: Array[Rect2] = []
 var previous_bottom: float = 0.0
 var best_height: float = 0.0
 var camera_y: float = 0.0
+var current_room: int = 0
 var input_axis: float = 0.0
 
 func _ready() -> void:
     # Very easy prototype course. The purpose is to test pogo feel, not player skill.
-    # Platforms are wide, overlap horizontally, and rise in small steps.
     platforms = [
         Rect2(0, FLOOR_Y, SCREEN_WIDTH, 40),
-
-        # Room 1: almost staircase-like.
         Rect2(120, 420, 700, 24),
         Rect2(40, 340, 700, 24),
         Rect2(180, 260, 700, 24),
         Rect2(60, 180, 700, 24),
         Rect2(180, 100, 700, 24),
         Rect2(80, 20, 700, 24),
-
-        # Room 2: gentle left/right rhythm, still very wide.
         Rect2(160, -60, 700, 24),
         Rect2(40, -140, 700, 24),
         Rect2(180, -220, 700, 24),
@@ -45,15 +42,11 @@ func _ready() -> void:
         Rect2(180, -380, 700, 24),
         Rect2(80, -460, 700, 24),
         Rect2(160, -540, 700, 24),
-
-        # Room 3: still forgiving; slightly smaller platforms introduce aiming.
         Rect2(80, -620, 620, 24),
         Rect2(220, -700, 620, 24),
         Rect2(80, -780, 620, 24),
         Rect2(220, -860, 620, 24),
         Rect2(80, -940, 620, 24),
-
-        # One rat-guard lesson near the top, with generous recovery platforms.
         Rect2(0, -1020, 520, 24),
         Rect2(540, -1100, 380, 24),
         Rect2(300, -1180, 600, 24),
@@ -118,12 +111,22 @@ func _resolve_world_bounds() -> void:
     if player_pos.y > FLOOR_Y + 120.0:
         player_pos = Vector2(180, FLOOR_Y - PLAYER_RADIUS - POGO_LENGTH)
         velocity = Vector2(0, -NORMAL_BOUNCE_SPEED)
+        current_room = 0
         camera_y = 0.0
 
 func _update_camera() -> void:
-    # Jump King-style fixed rooms. No smooth camera motion.
-    var room_index: int = floori(player_pos.y / SCREEN_HEIGHT)
-    camera_y = minf(0.0, float(room_index) * SCREEN_HEIGHT)
+    # Jump King-style room camera.
+    # The camera NEVER follows the player's jump. It stays perfectly still inside a room.
+    # Only after the player clearly crosses the top/bottom edge does the view snap exactly
+    # one screen to the next room. The margin prevents rapid flickering near a boundary.
+    var player_screen_y: float = player_pos.y - camera_y
+
+    if player_screen_y < -ROOM_SWITCH_MARGIN:
+        current_room += 1
+        camera_y = -float(current_room) * SCREEN_HEIGHT
+    elif player_screen_y > SCREEN_HEIGHT + ROOM_SWITCH_MARGIN and current_room > 0:
+        current_room -= 1
+        camera_y = -float(current_room) * SCREEN_HEIGHT
 
 func _world_to_screen(point: Vector2) -> Vector2:
     return point - Vector2(0, camera_y)
@@ -158,6 +161,6 @@ func _draw() -> void:
         var x2: float = -x1
         draw_line(Vector2(player_screen.x + x1, y1), Vector2(player_screen.x + x2, y2), Color(0.85, 0.85, 0.9), 2)
 
-    draw_string(ThemeDB.fallback_font, Vector2(18, 28), "POGO CLIMBER PROTOTYPE v0.5", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-    draw_string(ThemeDB.fallback_font, Vector2(18, 52), "LEFT / RIGHT only  |  fixed room camera  |  VERY EASY test course", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
+    draw_string(ThemeDB.fallback_font, Vector2(18, 28), "POGO CLIMBER PROTOTYPE v0.6", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+    draw_string(ThemeDB.fallback_font, Vector2(18, 52), "LEFT / RIGHT only  |  Jump King-style fixed rooms", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
     draw_string(ThemeDB.fallback_font, Vector2(18, 76), "Height: %d   Best: %d" % [int(FLOOR_Y - player_pos.y), int(best_height)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))

@@ -14,8 +14,6 @@ const MAX_HORIZONTAL_SPEED: float = 300.0
 const HIGH_SPEED_THRESHOLD: float = 650.0
 const HIGH_SPEED_CONTROL_FACTOR: float = 0.35
 const HORIZONTAL_DAMPING: float = 0.992
-const CAMERA_FOLLOW_Y: float = 310.0
-const CAMERA_LERP_SPEED: float = 5.0
 
 var player_pos: Vector2 = Vector2(180, FLOOR_Y - PLAYER_RADIUS - POGO_LENGTH)
 var velocity: Vector2 = Vector2(0, -NORMAL_BOUNCE_SPEED)
@@ -26,7 +24,7 @@ var camera_y: float = 0.0
 var input_axis: float = 0.0
 
 func _ready() -> void:
-    # A short vertical test course: roughly four screens tall.
+    # A short vertical test course: roughly four fixed screens tall.
     # The very bottom is a full-width safe floor, like Jump King.
     platforms = [
         Rect2(0, FLOOR_Y, SCREEN_WIDTH, 40),
@@ -72,7 +70,7 @@ func _physics_process(delta: float) -> void:
 
     _resolve_world_bounds()
     _resolve_platforms()
-    _update_camera(delta)
+    _update_camera()
 
     best_height = maxf(best_height, FLOOR_Y - player_pos.y)
     queue_redraw()
@@ -115,10 +113,12 @@ func _resolve_world_bounds() -> void:
         velocity = Vector2(0, -NORMAL_BOUNCE_SPEED)
         camera_y = 0.0
 
-func _update_camera(delta: float) -> void:
-    # Camera only moves upward. At the bottom, the entire floor remains visible.
-    var target_y: float = minf(0.0, player_pos.y - CAMERA_FOLLOW_Y)
-    camera_y = lerpf(camera_y, target_y, clampf(CAMERA_LERP_SPEED * delta, 0.0, 1.0))
+func _update_camera() -> void:
+    # Jump King-style room camera: the view is completely fixed inside each
+    # 540 px-high room and snaps only when the player crosses a room boundary.
+    # World Y decreases as the player climbs, so upper rooms use negative offsets.
+    var room_index: int = floori(player_pos.y / SCREEN_HEIGHT)
+    camera_y = minf(0.0, float(room_index) * SCREEN_HEIGHT)
 
 func _world_to_screen(point: Vector2) -> Vector2:
     return point - Vector2(0, camera_y)
@@ -158,6 +158,6 @@ func _draw() -> void:
         draw_line(Vector2(player_screen.x + x1, y1), Vector2(player_screen.x + x2, y2), Color(0.85, 0.85, 0.9), 2)
 
     # Screen-space HUD.
-    draw_string(ThemeDB.fallback_font, Vector2(18, 28), "POGO CLIMBER PROTOTYPE v0.2", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-    draw_string(ThemeDB.fallback_font, Vector2(18, 52), "LEFT / RIGHT only  |  landing = automatic bounce", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
+    draw_string(ThemeDB.fallback_font, Vector2(18, 28), "POGO CLIMBER PROTOTYPE v0.3", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+    draw_string(ThemeDB.fallback_font, Vector2(18, 52), "LEFT / RIGHT only  |  fixed room camera", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
     draw_string(ThemeDB.fallback_font, Vector2(18, 76), "Height: %d   Best: %d" % [int(FLOOR_Y - player_pos.y), int(best_height)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))

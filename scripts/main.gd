@@ -15,6 +15,8 @@ const HIGH_SPEED_THRESHOLD: float = 650.0
 const HIGH_SPEED_CONTROL_FACTOR: float = 0.45
 const HORIZONTAL_DAMPING: float = 0.992
 const ROOM_SWITCH_MARGIN: float = 20.0
+const LANDING_CENTER_INFLUENCE: float = 0.20
+const HARD_LANDING_SPEED: float = 650.0
 
 var player_pos: Vector2 = Vector2(180, FLOOR_Y - PLAYER_RADIUS - POGO_LENGTH)
 var velocity: Vector2 = Vector2(0, -NORMAL_BOUNCE_SPEED)
@@ -24,35 +26,21 @@ var best_height: float = 0.0
 var camera_y: float = 0.0
 var current_room: int = 0
 var input_axis: float = 0.0
+var spring_squash: float = 0.0
+var landing_flash: float = 0.0
+var last_impact_speed: float = 0.0
 
 func _ready() -> void:
-    # Very easy prototype course. The purpose is to test pogo feel, not player skill.
     platforms = [
         Rect2(0, FLOOR_Y, SCREEN_WIDTH, 40),
-        Rect2(120, 420, 700, 24),
-        Rect2(40, 340, 700, 24),
-        Rect2(180, 260, 700, 24),
-        Rect2(60, 180, 700, 24),
-        Rect2(180, 100, 700, 24),
-        Rect2(80, 20, 700, 24),
-        Rect2(160, -60, 700, 24),
-        Rect2(40, -140, 700, 24),
-        Rect2(180, -220, 700, 24),
-        Rect2(60, -300, 700, 24),
-        Rect2(180, -380, 700, 24),
-        Rect2(80, -460, 700, 24),
-        Rect2(160, -540, 700, 24),
-        Rect2(80, -620, 620, 24),
-        Rect2(220, -700, 620, 24),
-        Rect2(80, -780, 620, 24),
-        Rect2(220, -860, 620, 24),
-        Rect2(80, -940, 620, 24),
-        Rect2(0, -1020, 520, 24),
-        Rect2(540, -1100, 380, 24),
-        Rect2(300, -1180, 600, 24),
-        Rect2(80, -1260, 650, 24),
-        Rect2(220, -1340, 650, 24),
-        Rect2(100, -1420, 760, 24),
+        Rect2(120, 420, 700, 24), Rect2(40, 340, 700, 24), Rect2(180, 260, 700, 24),
+        Rect2(60, 180, 700, 24), Rect2(180, 100, 700, 24), Rect2(80, 20, 700, 24),
+        Rect2(160, -60, 700, 24), Rect2(40, -140, 700, 24), Rect2(180, -220, 700, 24),
+        Rect2(60, -300, 700, 24), Rect2(180, -380, 700, 24), Rect2(80, -460, 700, 24),
+        Rect2(160, -540, 700, 24), Rect2(80, -620, 620, 24), Rect2(220, -700, 620, 24),
+        Rect2(80, -780, 620, 24), Rect2(220, -860, 620, 24), Rect2(80, -940, 620, 24),
+        Rect2(0, -1020, 520, 24), Rect2(540, -1100, 380, 24), Rect2(300, -1180, 600, 24),
+        Rect2(80, -1260, 650, 24), Rect2(220, -1340, 650, 24), Rect2(100, -1420, 760, 24),
     ]
     previous_bottom = _bottom()
     queue_redraw()
@@ -75,6 +63,8 @@ func _physics_process(delta: float) -> void:
     _resolve_platforms()
     _update_camera()
 
+    spring_squash = move_toward(spring_squash, 0.0, delta * 5.0)
+    landing_flash = move_toward(landing_flash, 0.0, delta * 3.0)
     best_height = maxf(best_height, FLOOR_Y - player_pos.y)
     queue_redraw()
 
@@ -85,10 +75,22 @@ func _resolve_platforms() -> void:
     var bottom: float = _bottom()
     for platform: Rect2 in platforms:
         var horizontal_hit: bool = player_pos.x + PLAYER_RADIUS > platform.position.x and player_pos.x - PLAYER_RADIUS < platform.end.x
-
         if velocity.y > 0.0 and horizontal_hit and previous_bottom <= platform.position.y and bottom >= platform.position.y:
             player_pos.y = platform.position.y - PLAYER_RADIUS - POGO_LENGTH
             var impact_speed: float = velocity.y
+            last_impact_speed = impact_speed
+            spring_squash = clampf(impact_speed / MAX_BOUNCE_SPEED, 0.25, 1.0)
+            landing_flash = spring_squash
+
+            # Landing quality now matters. Near the middle of a platform the pogo
+            # naturally straightens a little; landing near an edge preserves more
+            # sideways drift. This rewards aiming without adding another button.
+            var platform_center: float = platform.position.x + platform.size.x * 0.5
+            var half_width: float = maxf(platform.size.x * 0.5, 1.0)
+            var center_distance: float = clampf(absf(player_pos.x - platform_center) / half_width, 0.0, 1.0)
+            var straighten: float = LANDING_CENTER_INFLUENCE * (1.0 - center_distance)
+            velocity.x *= 1.0 - straighten
+
             var bounce_speed: float = maxf(NORMAL_BOUNCE_SPEED, impact_speed * FALL_TO_BOUNCE)
             velocity.y = -minf(bounce_speed, MAX_BOUNCE_SPEED)
             return
@@ -115,12 +117,7 @@ func _resolve_world_bounds() -> void:
         camera_y = 0.0
 
 func _update_camera() -> void:
-    # Jump King-style room camera.
-    # The camera NEVER follows the player's jump. It stays perfectly still inside a room.
-    # Only after the player clearly crosses the top/bottom edge does the view snap exactly
-    # one screen to the next room. The margin prevents rapid flickering near a boundary.
     var player_screen_y: float = player_pos.y - camera_y
-
     if player_screen_y < -ROOM_SWITCH_MARGIN:
         current_room += 1
         camera_y = -float(current_room) * SCREEN_HEIGHT
@@ -144,23 +141,35 @@ func _draw() -> void:
     draw_string(ThemeDB.fallback_font, goal_pos, "GOAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.9, 0.45))
 
     var player_screen: Vector2 = _world_to_screen(player_pos)
-    var lean: float = input_axis * 8.0
-    var body_top: Vector2 = player_screen + Vector2(lean, -30)
+    var lean: float = clampf(velocity.x / MAX_HORIZONTAL_SPEED, -1.0, 1.0) * 12.0
+    var squash_px: float = spring_squash * 14.0
+    var body_top: Vector2 = player_screen + Vector2(lean, -30 + squash_px * 0.35)
+
+    # A tiny impact halo makes hard landings readable without moving the camera.
+    if landing_flash > 0.05:
+        draw_arc(player_screen + Vector2(0, POGO_LENGTH), 18.0 + landing_flash * 18.0, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, landing_flash * 0.35), 2.0)
+
     draw_circle(body_top, 10, Color(0.95, 0.82, 0.58))
-    draw_line(body_top + Vector2(0, 10), player_screen + Vector2(0, 12), Color.WHITE, 5)
+    draw_line(body_top + Vector2(0, 10), player_screen + Vector2(lean * 0.25, 12), Color.WHITE, 5)
     draw_line(player_screen + Vector2(-18, -3), player_screen + Vector2(18, -3), Color.WHITE, 4)
 
+    # The pogo visibly compresses after impact: soft landing = small squash,
+    # hard landing = deep squash. This is feedback only; the camera stays fixed.
     var shaft_top: Vector2 = player_screen + Vector2(0, 10)
-    var shaft_bottom: Vector2 = player_screen + Vector2(0, PLAYER_RADIUS + POGO_LENGTH)
+    var shaft_bottom: Vector2 = player_screen + Vector2(0, PLAYER_RADIUS + POGO_LENGTH - squash_px)
     draw_line(shaft_top, shaft_bottom, Color(0.9, 0.9, 0.95), 4)
     var spring_start: float = player_screen.y + 18.0
+    var spring_length: float = maxf(8.0, 30.0 - squash_px)
     for i: int in range(6):
-        var y1: float = spring_start + i * 5.0
-        var y2: float = y1 + 5.0
+        var y1: float = spring_start + (spring_length / 6.0) * i
+        var y2: float = spring_start + (spring_length / 6.0) * (i + 1)
         var x1: float = -7.0 if i % 2 == 0 else 7.0
         var x2: float = -x1
         draw_line(Vector2(player_screen.x + x1, y1), Vector2(player_screen.x + x2, y2), Color(0.85, 0.85, 0.9), 2)
 
-    draw_string(ThemeDB.fallback_font, Vector2(18, 28), "POGO CLIMBER PROTOTYPE v0.6", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-    draw_string(ThemeDB.fallback_font, Vector2(18, 52), "LEFT / RIGHT only  |  Jump King-style fixed rooms", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
-    draw_string(ThemeDB.fallback_font, Vector2(18, 76), "Height: %d   Best: %d" % [int(FLOOR_Y - player_pos.y), int(best_height)], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
+    draw_string(ThemeDB.fallback_font, Vector2(18, 28), "POGO CLIMBER PROTOTYPE v0.7", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+    draw_string(ThemeDB.fallback_font, Vector2(18, 52), "LEFT / RIGHT only  |  aim your landing", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
+    var impact_label: String = "SOFT"
+    if last_impact_speed > HARD_LANDING_SPEED:
+        impact_label = "HARD!"
+    draw_string(ThemeDB.fallback_font, Vector2(18, 76), "Height: %d  Best: %d  Last landing: %s" % [int(FLOOR_Y - player_pos.y), int(best_height), impact_label], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))

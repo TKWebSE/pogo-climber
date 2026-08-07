@@ -9,13 +9,16 @@ const GRAVITY: float = 1350.0
 const NORMAL_BOUNCE_SPEED: float = 520.0
 const MAX_BOUNCE_SPEED: float = 1050.0
 const FALL_TO_BOUNCE: float = 0.72
-const AIR_ACCEL: float = 620.0
-const MAX_HORIZONTAL_SPEED: float = 320.0
+const AIR_ACCEL: float = 500.0
+const AIR_BRAKE_ACCEL: float = 900.0
+const AIR_DRAG: float = 45.0
+const MAX_HORIZONTAL_SPEED: float = 280.0
 const HIGH_SPEED_THRESHOLD: float = 650.0
 const HIGH_SPEED_CONTROL_FACTOR: float = 0.45
-const HORIZONTAL_DAMPING: float = 0.992
-const ROOM_SWITCH_MARGIN: float = 20.0
-const LANDING_CENTER_INFLUENCE: float = 0.20
+const CAMERA_FOLLOW_Y: float = 310.0
+const CAMERA_LERP_SPEED: float = 4.0
+const LANDING_CENTER_INFLUENCE: float = 0.55
+const CENTER_BOUNCE_BONUS: float = 45.0
 const HARD_LANDING_SPEED: float = 650.0
 
 var player_pos: Vector2 = Vector2(180, FLOOR_Y - PLAYER_RADIUS - POGO_LENGTH)
@@ -24,53 +27,58 @@ var platforms: Array[Rect2] = []
 var previous_bottom: float = 0.0
 var best_height: float = 0.0
 var camera_y: float = 0.0
-var current_room: int = 0
 var input_axis: float = 0.0
 var spring_squash: float = 0.0
 var landing_flash: float = 0.0
 var last_impact_speed: float = 0.0
+var last_landing_quality: float = 1.0
 
 func _ready() -> void:
-	# プロトタイプでは、幅の広い折り返し階段を採用する。
-	# 各段を大きく重ね、精密な足場渡りではなくホッピング操作の検証に集中する。
-	# 画面の区切りごとに階段の向きを反転させる。
+	# 序盤は階段で操作を覚え、中盤から切り返しと分岐を少しずつ加える。
+	# 足場は十分に広く保ち、精密操作より横速度と着地点の選択を試す構成にする。
 	platforms = [
 		Rect2(0, FLOOR_Y, SCREEN_WIDTH, 40),
 
-		# 1画面目：右上へ登る、操作練習用の階段。
+		# 1画面目：短い入力と逆入力ブレーキを覚える練習階段。
 		Rect2(40, 430, 600, 24),
-		Rect2(85, 360, 600, 24),
-		Rect2(130, 290, 600, 24),
-		Rect2(175, 220, 600, 24),
-		Rect2(220, 150, 600, 24),
-		Rect2(265, 80, 600, 24),
-		Rect2(310, 10, 600, 24),
+		Rect2(90, 360, 600, 24),
+		Rect2(140, 290, 600, 24),
+		Rect2(190, 220, 600, 24),
+		Rect2(240, 150, 600, 24),
+		Rect2(290, 80, 600, 24),
+		Rect2(330, 10, 590, 24),
 
-		# 2画面目：左上へ進んだあと、折り返して右上へ登る。
-		Rect2(310, -60, 600, 24),
-		Rect2(265, -130, 600, 24),
-		Rect2(220, -200, 600, 24),
-		Rect2(175, -270, 600, 24),
-		Rect2(130, -340, 600, 24),
-		Rect2(85, -410, 600, 24),
-		Rect2(40, -480, 600, 24),
-		Rect2(40, -550, 600, 24),
-		Rect2(85, -620, 600, 24),
-		Rect2(130, -690, 600, 24),
-		Rect2(175, -760, 600, 24),
-		Rect2(220, -830, 600, 24),
-		Rect2(265, -900, 600, 24),
-		Rect2(310, -970, 600, 24),
+		# 2画面目：大きく切り返すS字区間。中央着地で速度を消すと安定する。
+		Rect2(260, -65, 620, 24),
+		Rect2(150, -140, 620, 24),
+		Rect2(40, -215, 620, 24),
+		Rect2(130, -290, 600, 24),
+		Rect2(240, -365, 600, 24),
+		Rect2(330, -440, 580, 24),
 
-		# 3画面目：ゴールへ続く最後の階段。
-		# 最初の広い段はネズミ返しも兼ね、大落下後の過剰な反発を受け止める。
-		Rect2(0, -1040, 760, 24),
-		Rect2(85, -1110, 600, 24),
-		Rect2(130, -1180, 600, 24),
-		Rect2(175, -1250, 600, 24),
-		Rect2(220, -1320, 600, 24),
-		Rect2(265, -1390, 600, 24),
-		Rect2(310, -1460, 600, 24),
+		# 広い踊り場で一度リズムを整え、大落下からの復帰地点にもする。
+		Rect2(80, -515, 800, 24),
+
+		# 同じ高さに二つの足場を置く分岐。左は広い安全ルート、右は次の段へ近い。
+		Rect2(30, -590, 500, 24),
+		Rect2(610, -590, 310, 24),
+		Rect2(80, -665, 540, 24),
+		Rect2(550, -665, 370, 24),
+		Rect2(170, -740, 620, 24),
+		Rect2(280, -815, 620, 24),
+		Rect2(170, -890, 620, 24),
+		Rect2(60, -965, 620, 24),
+
+		# 3画面目：広いネズミ返し。大反発の直進を止め、右側へ回り込ませる。
+		Rect2(0, -1040, 700, 24),
+		Rect2(640, -1115, 280, 24),
+		Rect2(500, -1190, 400, 24),
+		Rect2(350, -1265, 500, 24),
+		Rect2(200, -1340, 600, 24),
+
+		# ゴール前は再び広い階段に戻し、最後を安定して登り切れるようにする。
+		Rect2(90, -1415, 680, 24),
+		Rect2(180, -1490, 700, 24),
 	]
 	previous_bottom = _bottom()
 	queue_redraw()
@@ -81,9 +89,15 @@ func _physics_process(delta: float) -> void:
 	if absf(velocity.y) > HIGH_SPEED_THRESHOLD:
 		control = HIGH_SPEED_CONTROL_FACTOR
 
-	velocity.x += input_axis * AIR_ACCEL * control * delta
+	# 進行方向と逆の入力は強いブレーキとして扱う。
+	# 加速と減速に差を付け、短い切り返しで着地点を狙いやすくする。
+	var horizontal_accel: float = AIR_ACCEL
+	if input_axis != 0.0 and velocity.x != 0.0 and signf(input_axis) != signf(velocity.x):
+		horizontal_accel = AIR_BRAKE_ACCEL
+	velocity.x += input_axis * horizontal_accel * control * delta
 	velocity.x = clampf(velocity.x, -MAX_HORIZONTAL_SPEED, MAX_HORIZONTAL_SPEED)
-	velocity.x *= HORIZONTAL_DAMPING
+	if input_axis == 0.0:
+		velocity.x = move_toward(velocity.x, 0.0, AIR_DRAG * delta)
 	velocity.y += GRAVITY * delta
 
 	previous_bottom = _bottom()
@@ -91,7 +105,7 @@ func _physics_process(delta: float) -> void:
 
 	_resolve_world_bounds()
 	_resolve_platforms()
-	_update_camera()
+	_update_camera(delta)
 
 	spring_squash = move_toward(spring_squash, 0.0, delta * 5.0)
 	landing_flash = move_toward(landing_flash, 0.0, delta * 3.0)
@@ -118,10 +132,14 @@ func _resolve_platforms() -> void:
 			var platform_center: float = platform.position.x + platform.size.x * 0.5
 			var half_width: float = maxf(platform.size.x * 0.5, 1.0)
 			var center_distance: float = clampf(absf(player_pos.x - platform_center) / half_width, 0.0, 1.0)
-			var straighten: float = LANDING_CENTER_INFLUENCE * (1.0 - center_distance)
+			last_landing_quality = 1.0 - center_distance
+			var straighten: float = LANDING_CENTER_INFLUENCE * last_landing_quality
 			velocity.x *= 1.0 - straighten
 
+			# 中央着地では次のホップを少し高くし、狙って成功した手応えを作る。
+			# 端ではボーナスを減らし、代わりに横方向の勢いを多く維持する。
 			var bounce_speed: float = maxf(NORMAL_BOUNCE_SPEED, impact_speed * FALL_TO_BOUNCE)
+			bounce_speed += CENTER_BOUNCE_BONUS * last_landing_quality
 			velocity.y = -minf(bounce_speed, MAX_BOUNCE_SPEED)
 			return
 
@@ -143,17 +161,14 @@ func _resolve_world_bounds() -> void:
 	if player_pos.y > FLOOR_Y + 120.0:
 		player_pos = Vector2(180, FLOOR_Y - PLAYER_RADIUS - POGO_LENGTH)
 		velocity = Vector2(0, -NORMAL_BOUNCE_SPEED)
-		current_room = 0
 		camera_y = 0.0
 
-func _update_camera() -> void:
-	var player_screen_y: float = player_pos.y - camera_y
-	if player_screen_y < -ROOM_SWITCH_MARGIN:
-		current_room += 1
-		camera_y = -float(current_room) * SCREEN_HEIGHT
-	elif player_screen_y > SCREEN_HEIGHT + ROOM_SWITCH_MARGIN and current_room > 0:
-		current_room -= 1
-		camera_y = -float(current_room) * SCREEN_HEIGHT
+func _update_camera(delta: float) -> void:
+	# プレイヤーを画面中央へ固定せず、少し遅れて上下に追従する。
+	# 落下時も同じ速度で追うため、失った高度を画面上で確認できる。
+	var target_y: float = minf(0.0, player_pos.y - CAMERA_FOLLOW_Y)
+	var follow_weight: float = clampf(CAMERA_LERP_SPEED * delta, 0.0, 1.0)
+	camera_y = lerpf(camera_y, target_y, follow_weight)
 
 func _world_to_screen(point: Vector2) -> Vector2:
 	return point - Vector2(0, camera_y)
@@ -167,7 +182,7 @@ func _draw() -> void:
 		if screen_rect.end.y >= -40.0 and screen_rect.position.y <= SCREEN_HEIGHT + 40.0:
 			draw_rect(screen_rect, Color(0.72, 0.74, 0.78), true)
 
-	var goal_pos: Vector2 = _world_to_screen(Vector2(450, -1460))
+	var goal_pos: Vector2 = _world_to_screen(Vector2(450, -1530))
 	draw_string(ThemeDB.fallback_font, goal_pos, "GOAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.9, 0.45))
 
 	var player_screen: Vector2 = _world_to_screen(player_pos)
@@ -202,4 +217,9 @@ func _draw() -> void:
 	var impact_label: String = "SOFT"
 	if last_impact_speed > HARD_LANDING_SPEED:
 		impact_label = "HARD!"
-	draw_string(ThemeDB.fallback_font, Vector2(18, 76), "Height: %d  Best: %d  Last landing: %s" % [int(FLOOR_Y - player_pos.y), int(best_height), impact_label], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))
+	var landing_label: String = "EDGE"
+	if last_landing_quality >= 0.75:
+		landing_label = "CENTER!"
+	elif last_landing_quality >= 0.45:
+		landing_label = "GOOD"
+	draw_string(ThemeDB.fallback_font, Vector2(18, 76), "Height: %d  Best: %d  %s / %s" % [int(FLOOR_Y - player_pos.y), int(best_height), landing_label, impact_label], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.85, 0.85, 0.9))

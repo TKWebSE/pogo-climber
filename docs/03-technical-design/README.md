@@ -100,6 +100,13 @@ Camera tuning is part of the game feel and should remain adjustable.
 7. Camera feel
 8. Only then improve visuals
 
+## コーディング規約
+
+- コード内のコメントは原則として日本語で記述する。
+- コメントでは処理をそのまま言い換えるのではなく、実装の意図、ゲームデザイン上の理由、調整時の注意点を説明する。
+- 識別子、Godot API名、一般的な技術用語は、可読性を損なう無理な日本語化を行わない。
+- Godot 4.7で警告をエラーとして扱っても通るよう、型を明示し、警告のないGDScriptを維持する。
+
 ## Prototype principle
 
 Do not overengineer architecture before the movement is proven fun. The prototype exists to validate feel, not to establish the final production codebase.

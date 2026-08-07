@@ -31,44 +31,46 @@ var landing_flash: float = 0.0
 var last_impact_speed: float = 0.0
 
 func _ready() -> void:
-	# Room 1 is a safe introduction. The platforms are wider than the player's
-	# normal horizontal travel, so new players can learn braking without falling.
+	# プロトタイプでは、幅の広い折り返し階段を採用する。
+	# 各段を大きく重ね、精密な足場渡りではなくホッピング操作の検証に集中する。
+	# 画面の区切りごとに階段の向きを反転させる。
 	platforms = [
 		Rect2(0, FLOOR_Y, SCREEN_WIDTH, 40),
-		Rect2(80, 430, 800, 24),
-		Rect2(40, 360, 800, 24),
-		Rect2(100, 290, 800, 24),
-		Rect2(50, 220, 800, 24),
-		Rect2(110, 150, 800, 24),
-		Rect2(60, 80, 800, 24),
-		Rect2(100, 10, 800, 24),
 
-		# Room 2 keeps the height rhythm predictable. Small left/right offsets teach
-		# landing adjustment, while the generous overlap provides recovery space.
-		Rect2(40, -60, 780, 24),
-		Rect2(120, -130, 780, 24),
-		Rect2(50, -200, 780, 24),
-		Rect2(100, -270, 780, 24),
-		Rect2(40, -340, 780, 24),
-		Rect2(120, -410, 780, 24),
-		Rect2(60, -480, 780, 24),
-		Rect2(100, -550, 760, 24),
-		Rect2(40, -620, 760, 24),
-		Rect2(140, -690, 760, 24),
-		Rect2(60, -760, 760, 24),
-		Rect2(120, -830, 760, 24),
-		Rect2(40, -900, 760, 24),
-		Rect2(100, -970, 760, 24),
+		# 1画面目：右上へ登る、操作練習用の階段。
+		Rect2(40, 430, 600, 24),
+		Rect2(85, 360, 600, 24),
+		Rect2(130, 290, 600, 24),
+		Rect2(175, 220, 600, 24),
+		Rect2(220, 150, 600, 24),
+		Rect2(265, 80, 600, 24),
+		Rect2(310, 10, 600, 24),
 
-		# Room 3 asks for slightly more deliberate steering, but every landing still
-		# has a broad safe center. The wide ledge is the prototype's single rat guard.
-		Rect2(0, -1040, 700, 24),
-		Rect2(180, -1110, 700, 24),
-		Rect2(80, -1180, 700, 24),
-		Rect2(180, -1250, 700, 24),
-		Rect2(70, -1320, 720, 24),
-		Rect2(140, -1390, 720, 24),
-		Rect2(80, -1460, 800, 24),
+		# 2画面目：左上へ進んだあと、折り返して右上へ登る。
+		Rect2(310, -60, 600, 24),
+		Rect2(265, -130, 600, 24),
+		Rect2(220, -200, 600, 24),
+		Rect2(175, -270, 600, 24),
+		Rect2(130, -340, 600, 24),
+		Rect2(85, -410, 600, 24),
+		Rect2(40, -480, 600, 24),
+		Rect2(40, -550, 600, 24),
+		Rect2(85, -620, 600, 24),
+		Rect2(130, -690, 600, 24),
+		Rect2(175, -760, 600, 24),
+		Rect2(220, -830, 600, 24),
+		Rect2(265, -900, 600, 24),
+		Rect2(310, -970, 600, 24),
+
+		# 3画面目：ゴールへ続く最後の階段。
+		# 最初の広い段はネズミ返しも兼ね、大落下後の過剰な反発を受け止める。
+		Rect2(0, -1040, 760, 24),
+		Rect2(85, -1110, 600, 24),
+		Rect2(130, -1180, 600, 24),
+		Rect2(175, -1250, 600, 24),
+		Rect2(220, -1320, 600, 24),
+		Rect2(265, -1390, 600, 24),
+		Rect2(310, -1460, 600, 24),
 	]
 	previous_bottom = _bottom()
 	queue_redraw()
@@ -110,9 +112,9 @@ func _resolve_platforms() -> void:
 			spring_squash = clampf(impact_speed / MAX_BOUNCE_SPEED, 0.25, 1.0)
 			landing_flash = spring_squash
 
-			# Landing quality now matters. Near the middle of a platform the pogo
-			# naturally straightens a little; landing near an edge preserves more
-			# sideways drift. This rewards aiming without adding another button.
+			# 足場中央への着地ではホッピングが少し安定し、横方向の速度が弱まる。
+			# 足場の端へ着地した場合は横方向の勢いを多く残す。
+			# 操作ボタンを増やさず、着地点を狙う意味を持たせる仕組み。
 			var platform_center: float = platform.position.x + platform.size.x * 0.5
 			var half_width: float = maxf(platform.size.x * 0.5, 1.0)
 			var center_distance: float = clampf(absf(player_pos.x - platform_center) / half_width, 0.0, 1.0)
@@ -173,7 +175,7 @@ func _draw() -> void:
 	var squash_px: float = spring_squash * 14.0
 	var body_top: Vector2 = player_screen + Vector2(lean, -30 + squash_px * 0.35)
 
-	# A tiny impact halo makes hard landings readable without moving the camera.
+	# カメラを揺らさず、着地時の小さな波紋で強い衝撃を伝える。
 	if landing_flash > 0.05:
 		draw_arc(player_screen + Vector2(0, POGO_LENGTH), 18.0 + landing_flash * 18.0, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, landing_flash * 0.35), 2.0)
 
@@ -181,8 +183,8 @@ func _draw() -> void:
 	draw_line(body_top + Vector2(0, 10), player_screen + Vector2(lean * 0.25, 12), Color.WHITE, 5)
 	draw_line(player_screen + Vector2(-18, -3), player_screen + Vector2(18, -3), Color.WHITE, 4)
 
-	# The pogo visibly compresses after impact: soft landing = small squash,
-	# hard landing = deep squash. This is feedback only; the camera stays fixed.
+	# 弱い着地では少し、強い着地では大きくバネを縮める。
+	# 見た目だけのフィードバックなので、カメラや物理挙動には影響しない。
 	var shaft_top: Vector2 = player_screen + Vector2(0, 10)
 	var shaft_bottom: Vector2 = player_screen + Vector2(0, PLAYER_RADIUS + POGO_LENGTH - squash_px)
 	draw_line(shaft_top, shaft_bottom, Color(0.9, 0.9, 0.95), 4)

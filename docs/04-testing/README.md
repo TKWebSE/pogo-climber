@@ -29,6 +29,9 @@ Testing is focused first on whether the movement is understandable, learnable, a
 
 ### Stage geometry
 
+- Every stage change passes the automated reachability test.
+- The complete course is cleared manually from the starting floor to the goal at least once after every stage change.
+- A stage change must not be considered complete if either reachability or manual clear testing fails.
 - Walls redirect or stop movement predictably.
 - Slopes influence trajectory.
 - Ceilings remove upward momentum.
@@ -66,7 +69,15 @@ During tuning, record at least:
 
 ## Automated tests
 
-Automated tests are optional for the first movement prototype. Add them when movement formulas stabilize, especially for:
+Stage reachability testing is mandatory whenever platforms are added, removed, or moved. Run:
+
+```powershell
+Godot_v4.7.1-stable_win64.exe --headless --path . --script res://scripts/stage_reachability_test.gd
+```
+
+This test checks that at least one route connects the bottom platform to the top platform using normal center-landing hops. It does not replace a complete manual clear because it cannot judge ceiling interference or practical input difficulty.
+
+Additional automated tests should be added when movement formulas stabilize, especially for:
 
 - Rebound clamping
 - Fall-to-rebound conversion
